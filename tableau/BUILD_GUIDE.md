@@ -37,7 +37,7 @@ conversion and spend.
 
 ## A1. Connect
 
-Connect to `hillstrom_long.csv`. Check that `Value` is a number (decimal) and `Newbie` is text. Tableau marks
+Connect to `hillstrom_long.csv`. Check that `Value` is a **decimal** number (Number (decimal), not whole: a whole-number type silently drops every spend value with cents) and `Newbie` is text. Tableau marks
 `Zip Code` as a map field: right-click it → Geographic Role → None.
 
 ## A2. Parameters
