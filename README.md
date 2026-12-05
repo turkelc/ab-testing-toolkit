@@ -49,6 +49,12 @@ streamlit run app.py
 
 The app opens in your browser at `http://localhost:8501`. Stop it with `Ctrl + C` in the terminal.
 
+## Tableau version
+
+The planner and the e-mail case study are also being rebuilt as Tableau Public dashboards. The `tableau/`
+folder has the data files, a step-by-step build guide with every calculated field, and a script that checks
+the Tableau formulas against this app (they match to 4 decimal places).
+
 ## Data
 
 `sample_data/hillstrom_email.csv`: Kevin Hillstrom, *MineThatData E-Mail Analytics and Data Mining Challenge* (2008).
@@ -60,3 +66,4 @@ The app opens in your browser at `http://localhost:8501`. Stop it with `Ctrl + C
 - `abstats.py`: statistics (tests, confidence intervals, power, SRM, peeking simulation, recommendation)
 - `ui_common.py`: help texts and the results table
 - `plan_pdf.py`: the downloadable PDF test plan
+- `tableau/`: data, build guide and formula check for the Tableau dashboards

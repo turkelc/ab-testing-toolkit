@@ -163,7 +163,15 @@ def planned_shares(cfg: Config) -> dict:
     return {cfg.control: cfg.control_share, **{t: rest for t in cfg.treatments}}
 
 
-def _test(metric: str, a: pd.Series, b: pd.Series, cfg: Config):
+def spend_cap(values: pd.Series, q: float) -> float:
+    """Cap for extreme values: a percentile of the non-zero values (zero-heavy metrics like spend
+    would otherwise be capped at 0). Computed once over all groups so every variant uses the same cap."""
+    v = pd.to_numeric(values, errors="coerce").dropna()
+    nonzero = v[v > 0]
+    return float((nonzero if len(nonzero) else v).quantile(q))
+
+
+def _test(metric: str, a: pd.Series, b: pd.Series, cfg: Config, cap: float | None = None):
     if s.is_binary(a) and s.is_binary(b) and a.dropna().isin([0, 1, True, False]).all():
         a, b = s.to_binary(a).dropna().to_numpy(), s.to_binary(b).dropna().to_numpy()
         r = s.binary_test(metric, int(a.sum()), len(a), int(b.sum()), len(b), alpha=cfg.alpha)
@@ -171,9 +179,8 @@ def _test(metric: str, a: pd.Series, b: pd.Series, cfg: Config):
     a = pd.to_numeric(a, errors="coerce")
     b = pd.to_numeric(b, errors="coerce")
     if cfg.winsor is not None and not cfg.unit_col:
-        both = pd.concat([a, b])
-        nonzero = both[both > 0]  # zero-heavy metrics (spend) would otherwise be capped at 0
-        cap = (nonzero if len(nonzero) else both).quantile(cfg.winsor)
+        if cap is None:
+            cap = spend_cap(pd.concat([a, b]), cfg.winsor)
         a, b = a.clip(upper=cap), b.clip(upper=cap)
     return s.continuous_test(metric, a.dropna().to_numpy(), b.dropna().to_numpy(), alpha=cfg.alpha, n_boot=cfg.n_boot)
 
@@ -185,12 +192,13 @@ def run(df: pd.DataFrame, cfg: Config) -> Analysis:
     srm = s.srm_test(counts, planned_shares(cfg))
 
     ctrl = sub[sub["_grp"] == cfg.control]
+    caps = {m: spend_cap(sub[m], cfg.winsor) for m in cfg.metrics} if cfg.winsor is not None else {}
     results, boots = {}, {}
     for t in cfg.treatments:
         trt = sub[sub["_grp"] == t]
         results[t] = []
         for m in cfg.metrics:
-            r, boots[(t, m)] = _test(m, ctrl[m], trt[m], cfg)
+            r, boots[(t, m)] = _test(m, ctrl[m], trt[m], cfg, caps.get(m))
             results[t].append(r)
 
     flat = [r for t in cfg.treatments for r in results[t]]
