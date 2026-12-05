@@ -27,7 +27,7 @@ conversion and spend.
 ## Conventions
 
 - Copy formulas exactly. Field and parameter names must match, including capitals and spaces.
-- `[metric]`, `[segment]`, `[value]` etc. are CSV columns; everything else is created below.
+- `[Metric]`, `[Segment]`, `[Value]` etc. are CSV columns; everything else is created below.
 - Percent fields: right-click → Default Properties → Number Format → Percentage. Use the custom format
   `+0%;-0%;0%` for changes so they always show a sign.
 
@@ -37,7 +37,8 @@ conversion and spend.
 
 ## A1. Connect
 
-Connect to `hillstrom_long.csv`. Check that `value` is a number (decimal) and `newbie` is text.
+Connect to `hillstrom_long.csv`. Check that `Value` is a number (decimal) and `Newbie` is text. Tableau marks
+`Zip Code` as a map field: right-click it → Geographic Role → None.
 
 ## A2. Parameters
 
@@ -67,47 +68,47 @@ ELSE 1.6448536 END
 ```
 ```
 // Spend cap   (99th percentile of non-zero spend in the selected audience, same as the app)
-{FIXED : PERCENTILE(IIF([metric] = "spend" AND [value] > 0, [value], NULL), 0.99)}
+{FIXED : PERCENTILE(IIF([Metric] = "spend" AND [Value] > 0, [Value], NULL), 0.99)}
 ```
 ```
-// Value   (spend capped, visit and conversion unchanged)
-IIF([metric] = "spend", MIN([value], [Spend cap]), [value])
+// Value capped   (spend capped, visit and conversion unchanged)
+IIF([Metric] = "spend", MIN([Value], [Spend cap]), [Value])
 ```
 ```
 // Is control
-[segment] = [Control group]
+[Segment] = [Control group]
 ```
 
 **Per group** (one value per segment and metric)
 
 ```
 // Group n
-{FIXED [segment], [metric] : COUNT([Value])}
+{FIXED [Segment], [Metric] : COUNT([Value capped])}
 ```
 ```
 // Group mean
-{FIXED [segment], [metric] : AVG([Value])}
+{FIXED [Segment], [Metric] : AVG([Value capped])}
 ```
 ```
 // Group var   (population variance for 0/1 metrics, sample variance for spend, as in the app)
-{FIXED [segment], [metric] : IIF(MIN([metric]) = "spend", VAR([Value]), VARP([Value]))}
+{FIXED [Segment], [Metric] : IIF(MIN([Metric]) = "spend", VAR([Value capped]), VARP([Value capped]))}
 ```
 
 **Control** (one value per metric)
 
 ```
 // Control n
-{FIXED [metric] : COUNT(IIF([segment] = [Control group], [Value], NULL))}
+{FIXED [Metric] : COUNT(IIF([Segment] = [Control group], [Value capped], NULL))}
 ```
 ```
 // Control mean
-{FIXED [metric] : AVG(IIF([segment] = [Control group], [Value], NULL))}
+{FIXED [Metric] : AVG(IIF([Segment] = [Control group], [Value capped], NULL))}
 ```
 ```
 // Control var
-{FIXED [metric] : IIF(MIN([metric]) = "spend",
-    VAR(IIF([segment] = [Control group], [Value], NULL)),
-    VARP(IIF([segment] = [Control group], [Value], NULL)))}
+{FIXED [Metric] : IIF(MIN([Metric]) = "spend",
+    VAR(IIF([Segment] = [Control group], [Value capped], NULL)),
+    VARP(IIF([Segment] = [Control group], [Value capped], NULL)))}
 ```
 
 **Comparison with control**
@@ -134,7 +135,7 @@ THEN EXP(LN([Group mean] / [Control mean]) + [z alpha] * [SE log ratio]) - 1 END
 // Detectable change %   (smallest change the test could reliably detect, 80% power; depends on the metric)
 IF NOT [Is control] THEN
   ([z alpha] + 0.8416212)
-  * IIF([metric] = "spend", SQRT(([Control var] + [Group var]) / 2), SQRT([Control var]))
+  * IIF([Metric] = "spend", SQRT(([Control var] + [Group var]) / 2), SQRT([Control var]))
   * SQRT(1 / [Control n] + 1 / [Group n]) / [Control mean]
 END
 ```
@@ -157,7 +158,7 @@ END
 
 ```
 // Rate or average
-IF MIN([metric]) = "spend" THEN "$" + STR(ROUND(MIN([Group mean]), 2))
+IF MIN([Metric]) = "spend" THEN "$" + STR(ROUND(MIN([Group mean]), 2))
 ELSE STR(ROUND(MIN([Group mean]) * 100, 2)) + "%" END
 ```
 ```
@@ -182,19 +183,19 @@ WINDOW_MAX(MAX(MAX(ABS([CI low %]), ABS([CI high %])))) * 1.1
 
 ```
 // Primary low
-{FIXED [segment] : MAX(IIF([metric] = [Primary metric], [CI low %], NULL))}
+{FIXED [Segment] : MAX(IIF([Metric] = [Primary metric], [CI low %], NULL))}
 ```
 ```
 // Primary high
-{FIXED [segment] : MAX(IIF([metric] = [Primary metric], [CI high %], NULL))}
+{FIXED [Segment] : MAX(IIF([Metric] = [Primary metric], [CI high %], NULL))}
 ```
 ```
 // Primary diff %
-{FIXED [segment] : MAX(IIF([metric] = [Primary metric], [Diff %], NULL))}
+{FIXED [Segment] : MAX(IIF([Metric] = [Primary metric], [Diff %], NULL))}
 ```
 ```
 // Guardrail hurt
-{FIXED [segment] : MAX(IIF([metric] = [Guardrail metric] AND [CI high %] < 0, 1, 0))}
+{FIXED [Segment] : MAX(IIF([Metric] = [Guardrail metric] AND [CI high %] < 0, 1, 0))}
 ```
 ```
 // Variant verdict
@@ -211,7 +212,7 @@ ELSE "Inconclusive" END
 ```
 ```
 // Best variant
-{FIXED : MAX(IIF([Variant verdict] = "Ship" AND [Primary diff %] = [Best lift], [segment], NULL))}
+{FIXED : MAX(IIF([Variant verdict] = "Ship" AND [Primary diff %] = [Best lift], [Segment], NULL))}
 ```
 ```
 // Recommendation
@@ -237,11 +238,11 @@ is exactly `EXP(-chi2 / 2)`)
 
 ```
 // N customers
-{FIXED : SUM(IIF([metric] = "visit", 1, 0))}
+{FIXED : SUM(IIF([Metric] = "visit", 1, 0))}
 ```
 ```
 // SRM p
-EXP(-(({FIXED : SUM(IIF([metric] = "visit", [Group n], 0))} * 3 / [N customers]) - [N customers]) / 2)
+EXP(-(({FIXED : SUM(IIF([Metric] = "visit", [Group n], 0))} * 3 / [N customers]) - [N customers]) / 2)
 ```
 ```
 // Health check
@@ -261,7 +262,7 @@ Do **not** put it in context.
 
 ```
 // Show metric
-[metric] = [Metric shown]
+[Metric] = [Metric shown]
 ```
 
 ## A5. Sheets
@@ -290,7 +291,7 @@ Do **not** put it in context.
 ```
 // Power note
 "Was the test big enough for " + [Metric shown] + "? With these group sizes it could reliably detect a change of about "
-+ STR(ROUND({FIXED [metric] : MAX([Detectable change %])} * 100, 0)) + "% or more. "
++ STR(ROUND({FIXED [Metric] : MAX([Detectable change %])} * 100, 0)) + "% or more. "
 + "'No clear difference' is not the same as 'no difference'; 'size uncertain' means the estimate is likely overstated."
 ```
 Text sheet with `ATTR(Power note)` on Text and `Show metric` = True as a filter.
